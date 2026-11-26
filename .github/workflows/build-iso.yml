@@ -1,0 +1,40 @@
+name: Debian ISO Build
+
+on:
+  workflow_dispatch: # Actions sekmesinden manuel başlatmanı sağlar
+  push:
+    branches: [ "main" ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Repo dosyalarını çek
+        uses: actions/checkout@v4
+
+      - name: Gerekli paketleri kur (live-build)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y live-build debootstrap xorriso isolinux syslinux-common
+
+      - name: ISO Derleme İşlemi
+        run: |
+          # Eğer repoda hazır bir build.sh scriptin varsa onu çalıştırır:
+          if [ -f "./build.sh" ]; then
+            chmod +x ./build.sh
+            sudo ./build.sh
+          else
+            # Yoksa standart bir Debian Bookworm ISO yapısı kurar ve derler:
+            mkdir -p iso_build && cd iso_build
+            sudo lb config --distribution bookworm --archive-areas "main contrib non-free-firmware"
+            sudo lb build
+          fi
+
+      - name: Oluşan ISO dosyasını yükle (Artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: source-os-iso
+          path: |
+            *.iso
+            **/*.iso
