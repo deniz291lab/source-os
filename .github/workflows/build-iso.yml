@@ -1,40 +1,31 @@
-name: Debian ISO Build
-
-on:
-  workflow_dispatch: # Actions sekmesinden manuel başlatmanı sağlar
-  push:
-    branches: [ "main" ]
-
+name: Build ISO
+on: workflow_dispatch
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    container:
+      image: debian:trixie
+      options: --privileged
     steps:
-      - name: Repo dosyalarını çek
-        uses: actions/checkout@v4
-
-      - name: Gerekli paketleri kur (live-build)
+      - uses: actions/checkout@v4
+      - name: Araçları kur
+        run: apt-get update && apt-get install -y live-build debootstrap squashfs-tools xorriso git curl wget
+      - name: Yapılandır
         run: |
-          sudo apt-get update
-          sudo apt-get install -y live-build debootstrap xorriso isolinux syslinux-common
-
-      - name: ISO Derleme İşlemi
+          lb config --distribution trixie --architectures amd64 \
+            --binary-images iso-hybrid --debian-installer live \
+            --archive-areas "main contrib non-free-firmware"
+      - name: ISO'yu derle
         run: |
-          # Eğer repoda hazır bir build.sh scriptin varsa onu çalıştırır:
-          if [ -f "./build.sh" ]; then
-            chmod +x ./build.sh
-            sudo ./build.sh
-          else
-            # Yoksa standart bir Debian Bookworm ISO yapısı kurar ve derler:
-            mkdir -p iso_build && cd iso_build
-            sudo lb config --distribution bookworm --archive-areas "main contrib non-free-firmware"
-            sudo lb build
-          fi
-
-      - name: Oluşan ISO dosyasını yükle (Artifact)
-        uses: actions/upload-artifact@v4
+          lb build
+          mv *.iso source-os-0.1-amd64.iso
+          sha256sum source-os-0.1-amd64.iso > sha256.txt
+      - name: Release'e yükle
+        uses: softprops/action-gh-release@v2
         with:
-          name: source-os-iso
-          path: |
-            *.iso
-            **/*.iso
+          tag_name: v0.1
+          files: |
+            source-os-0.1-amd64.iso
+            sha256.txt
